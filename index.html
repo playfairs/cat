@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>chipi chipi chapa chapa</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        width: 100vw;
+        height: 100vh;
+        background: black;
+        overflow: hidden;
+        font-family: Arial, sans-serif;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+
+      .entry-screen {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: black;
+        z-index: 1000;
+        cursor: pointer;
+      }
+
+      .entry-screen.hidden {
+        display: none;
+      }
+
+      .entry-cta {
+        position: absolute;
+        font-size: 50rem;
+        color: white;
+      }
+
+      .entry-cta span {
+        display: inline-block;
+        transform: translateY(2px);
+      }
+
+      .chipi {
+        position: absolute;
+        width: 150px;
+        height: 150px;
+        border-radius: 10px;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        object-fit: cover;
+        border: 2px solid white;
+        will-change: transform;
+        touch-action: none;
+        -webkit-user-drag: none;
+      }
+
+      .chipi.hero {
+        border-radius: 0;
+        border: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="entry-screen" id="entryScreen">
+      <div class="entry-cta"><span>click :D</span></div>
+    </div>
+    <audio id="song" src="assets/chipichipi.mp3" loop preload="auto"></audio>
+    <script>
+      const container = document.body;
+      const chipis = [];
+      const MAX_CHIPIS = 67;
+      const SPAWN_MIN = 1200;
+      const SPAWN_MAX = 3000;
+      const EFFECT_INTERVAL = 120;
+      let hasStarted = false;
+      let draggedChipi = null;
+      let dragOffsetX = 0;
+      let dragOffsetY = 0;
+      let heroChipi = null;
+      let isPageVisible = true;
+
+      class BouncingChipi {
+        constructor(id, isHero = false) {
+          this.image = document.createElement("img");
+          this.image.src = "assets/chipichipi.gif";
+          this.image.alt = isHero ? "Animated cat" : "";
+          this.image.draggable = false;
+          this.image.className = isHero ? "chipi hero" : "chipi";
+
+          if (isHero) {
+            this.size = Math.min(window.innerWidth, window.innerHeight) * 0.9;
+            this.image.style.width = this.size + "px";
+            this.image.style.height = this.size + "px";
+          } else {
+            this.size = Math.random() * 120 + 80;
+            this.image.style.width = this.size + "px";
+            this.image.style.height = this.size + "px";
+          }
+
+          container.appendChild(this.image);
+
+          if (isHero) {
+            this.x = (window.innerWidth - this.size) / 2;
+            this.y = (window.innerHeight - this.size) / 2;
+          } else {
+            this.x = Math.random() * (window.innerWidth - this.size);
+            this.y = Math.random() * (window.innerHeight - this.size);
+
+            const colorChance = Math.random();
+            if (colorChance > 0.7) {
+              const tintType = Math.floor(Math.random() * 6);
+              let filterString = "brightness(1.1) ";
+              if (tintType === 0) {
+                filterString += "hue-rotate(0deg) saturate(1.3)";
+              } else if (tintType === 1) {
+                filterString += "hue-rotate(45deg) saturate(1.5)";
+              } else if (tintType === 2) {
+                filterString += "hue-rotate(120deg) saturate(1.3)";
+              } else if (tintType === 3) {
+                filterString += "hue-rotate(200deg) saturate(1.4)";
+              } else if (tintType === 4) {
+                filterString += "hue-rotate(280deg) saturate(1.3)";
+              } else {
+                filterString += "hue-rotate(320deg) saturate(1.5)";
+              }
+              this.image.style.filter = filterString;
+            } else if (colorChance > 5.0) {
+              this.image.style.filter = "invert(1)";
+            }
+          }
+
+          this.vx = (Math.random() - 0.5) * 6;
+          this.vy = (Math.random() - 0.5) * 6;
+
+          if (Math.abs(this.vx) < 2) this.vx = this.vx > 0 ? 2 : -2;
+          if (Math.abs(this.vy) < 2) this.vy = this.vy > 0 ? 2 : -2;
+
+          this.isHero = isHero;
+          this.isDragging = false;
+          this.lastX = this.x;
+          this.lastY = this.y;
+          this.randomEffectCounter = Math.random() * EFFECT_INTERVAL;
+          this.effectTransform = "";
+          this.updatePosition();
+
+          this.image.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0 || this.isHero) return;
+            draggedChipi = this;
+            this.isDragging = true;
+            dragOffsetX = e.clientX - this.x;
+            dragOffsetY = e.clientY - this.y;
+            this.image.style.cursor = "grabbing";
+          });
+
+          this.image.addEventListener("auxclick", (e) => {
+            if (e.button === 1 && !this.isHero) {
+              e.preventDefault();
+              const speed = 700;
+              this.vx = (Math.random() - 0.5) * speed * 2;
+              this.vy = (Math.random() - 0.5) * speed * 2;
+            }
+          });
+        }
+
+        update(viewportWidth, viewportHeight) {
+          if (this.isHero || this.isDragging) {
+            return;
+          }
+
+          this.x += this.vx;
+          this.y += this.vy;
+
+          if (this.x <= 0 || this.x + this.size >= viewportWidth) {
+            this.vx *= -1;
+            this.x = Math.max(0, Math.min(this.x, viewportWidth - this.size));
+          }
+
+          if (this.y <= 0 || this.y + this.size >= viewportHeight) {
+            this.vy *= -1;
+            this.y = Math.max(0, Math.min(this.y, viewportHeight - this.size));
+          }
+
+          this.randomEffectCounter++;
+          if (this.randomEffectCounter > EFFECT_INTERVAL) {
+            const rand = Math.random();
+            if (rand > 0.8) {
+              const shakeX = Math.random() * 8 - 4;
+              const shakeY = Math.random() * 8 - 4;
+              this.effectTransform = `translate(${shakeX}px, ${shakeY}px)`;
+              setTimeout(() => {
+                this.effectTransform = "";
+              }, 60);
+            }
+            this.randomEffectCounter = 0;
+          }
+          this.updatePosition();
+        }
+
+        updatePosition() {
+          this.image.style.transform = `translate3d(${this.x}px, ${this.y}px, 0) ${this.effectTransform}`;
+        }
+      }
+
+      document.addEventListener("pointermove", (e) => {
+        if (draggedChipi) {
+          draggedChipi.lastX = draggedChipi.x;
+          draggedChipi.lastY = draggedChipi.y;
+
+          draggedChipi.x = e.clientX - dragOffsetX;
+          draggedChipi.y = e.clientY - dragOffsetY;
+
+          draggedChipi.x = Math.max(
+            0,
+            Math.min(draggedChipi.x, window.innerWidth - draggedChipi.size),
+          );
+          draggedChipi.y = Math.max(
+            0,
+            Math.min(draggedChipi.y, window.innerHeight - draggedChipi.size),
+          );
+
+          draggedChipi.updatePosition();
+        }
+      });
+
+      document.addEventListener("pointerup", () => {
+        if (draggedChipi) {
+          draggedChipi.vx = draggedChipi.x - draggedChipi.lastX;
+          draggedChipi.vy = draggedChipi.y - draggedChipi.lastY;
+
+          draggedChipi.isDragging = false;
+          draggedChipi.image.style.cursor = "grab";
+          draggedChipi = null;
+        }
+      });
+
+      function spawnChipi() {
+        if (chipis.length < MAX_CHIPIS) {
+          chipis.push(new BouncingChipi(chipis.length));
+        }
+        const delay = Math.random() * (SPAWN_MAX - SPAWN_MIN) + SPAWN_MIN;
+        setTimeout(spawnChipi, delay);
+      }
+
+      const entryScreen = document.getElementById("entryScreen");
+      const song = document.getElementById("song");
+      entryScreen.addEventListener("click", () => {
+        if (!hasStarted) {
+          hasStarted = true;
+          entryScreen.classList.add("hidden");
+          heroChipi = new BouncingChipi(0, true);
+          chipis.push(heroChipi);
+          song
+            .play()
+            .catch((error) => console.error("Audio playback failed:", error));
+          spawnChipi();
+        }
+      });
+
+      function animate() {
+        if (!isPageVisible) {
+          requestAnimationFrame(animate);
+          return;
+        }
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
+        for (let i = 0; i < chipis.length; i++) {
+          chipis[i].update(viewportWidth, viewportHeight);
+        }
+        requestAnimationFrame(animate);
+      }
+
+      animate();
+
+      document.addEventListener("visibilitychange", () => {
+        isPageVisible = document.visibilityState === "visible";
+      });
+
+      window.addEventListener("resize", () => {
+        chipis.forEach((chipi) => {
+          if (chipi.isHero) {
+            chipi.size = Math.min(window.innerWidth, window.innerHeight) * 0.9;
+            chipi.image.style.width = chipi.size + "px";
+            chipi.image.style.height = chipi.size + "px";
+            chipi.x = (window.innerWidth - chipi.size) / 2;
+            chipi.y = (window.innerHeight - chipi.size) / 2;
+          } else {
+            chipi.x = Math.max(
+              0,
+              Math.min(chipi.x, window.innerWidth - chipi.size),
+            );
+            chipi.y = Math.max(
+              0,
+              Math.min(chipi.y, window.innerHeight - chipi.size),
+            );
+          }
+          chipi.updatePosition();
+        });
+      });
+    </script>
+  </body>
+</html>
